@@ -38,7 +38,7 @@ node src/index.js --out dist/report.json   # у файл
 |--------|-----------|
 | `lint` | `eslint .` — flat config, тільки рекомендований набір правил |
 | `typecheck` | `tsc -p tsconfig.json` — перевірка типів по JSDoc, `--noEmit`, без жодного `.ts`-файлу |
-| `test` | `node --test` — вбудований раннер, 9 unit-тестів на `computeMetrics` |
+| `test` | `node --test` — вбудований раннер, 11 unit-тестів на `computeMetrics` |
 | `build` | пакує в `dist/pulsedesk-reporting.tgz` (фіксоване ім'я, без версії) |
 | `smoke` | розпаковує **вже зібраний** артефакт у tmp, запускає, валідує JSON |
 | `verify` | `lint && typecheck && test && build` — рівно в цьому порядку |
@@ -153,14 +153,14 @@ npm:  10.9.8
 > eslint .
 > tsc -p tsconfig.json
 > node --test "test/**/*.test.js"
-# tests 9
-# pass 9
+# tests 11
+# pass 11
 # fail 0
 > node scripts/build.mjs
-built dist/pulsedesk-reporting.tgz (9526 bytes)
+built dist/pulsedesk-reporting.tgz (9937 bytes)
 
 === npm run smoke ===
-smoke: testing artifact dist/pulsedesk-reporting.tgz (9526 bytes)
+smoke: testing artifact dist/pulsedesk-reporting.tgz (9937 bytes)
 smoke: OK — 8 tickets, 62.5% within SLA, tz=UTC
 
 === done ===
@@ -171,7 +171,7 @@ all checks passed
 
 ```
 === npm run smoke ===
-smoke: testing artifact dist/pulsedesk-reporting.tgz (9526 bytes)
+smoke: testing artifact dist/pulsedesk-reporting.tgz (9937 bytes)
 
 [pulsedesk-reporting] Missing required environment variable REPORT_TIMEZONE.
   Why: звіт форматує часові мітки у явній таймзоні, дефолт заборонений — ...

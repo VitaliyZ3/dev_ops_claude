@@ -29,6 +29,10 @@
  * @property {number} avgFirstResponseMinutes середнє по відповіданих, 1 знак після коми
  * @property {number} withinSlaCount
  * @property {number} withinSlaPercent        відсоток від ВСІХ тікетів, 1 знак після коми
+ * @property {number} resolvedTickets         скільки тікетів реально закриті
+ * @property {number} avgResolutionMinutes    середнє до закриття по закритих, 1 знак після коми
+ * @property {number} medianResolutionMinutes медіана до закриття по закритих, 1 знак після коми
+ * @property {string[]} unresolvedTicketIds   тікети без resolvedAt
  * @property {string[]} breachedTicketIds     порушники SLA + ті, що досі без відповіді
  * @property {Record<string, PriorityBreakdown>} byPriority
  */
@@ -41,6 +45,23 @@
  */
 function round1(value) {
   return Math.round(value * 10) / 10;
+}
+
+/**
+ * Медіана. Потрібна поруч із середнім, бо середнє легко зміщує один
+ * тікет, який провисів добу: у підтримці такі викиди — норма, і звіт,
+ * де є тільки avg, систематично виглядає гіршим за реальність.
+ *
+ * @param {number[]} values
+ * @returns {number}
+ */
+function median(values) {
+  if (values.length === 0) return 0;
+
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
 }
 
 /**
@@ -83,8 +104,12 @@ export function computeMetrics(tickets, slaTargetMinutes) {
 
   /** @type {number[]} */
   const responseTimes = [];
+  /** @type {number[]} */
+  const resolutionTimes = [];
   /** @type {string[]} */
   const breachedTicketIds = [];
+  /** @type {string[]} */
+  const unresolvedTicketIds = [];
   /** @type {Record<string, PriorityBreakdown>} */
   const byPriority = {};
 
@@ -100,6 +125,12 @@ export function computeMetrics(tickets, slaTargetMinutes) {
       responseTimes.push(minutesBetween(ticket.createdAt, ticket.firstResponseAt));
     }
 
+    if (ticket.resolvedAt === null) {
+      unresolvedTicketIds.push(ticket.id);
+    } else {
+      resolutionTimes.push(minutesBetween(ticket.createdAt, ticket.resolvedAt));
+    }
+
     if (withinSla) {
       bucket.withinSla += 1;
     } else {
@@ -112,6 +143,7 @@ export function computeMetrics(tickets, slaTargetMinutes) {
   const totalTickets = tickets.length;
   const withinSlaCount = totalTickets - breachedTicketIds.length;
   const sumResponse = responseTimes.reduce((acc, value) => acc + value, 0);
+  const sumResolution = resolutionTimes.reduce((acc, value) => acc + value, 0);
 
   return {
     totalTickets,
@@ -119,6 +151,10 @@ export function computeMetrics(tickets, slaTargetMinutes) {
     avgFirstResponseMinutes: responseTimes.length === 0 ? 0 : round1(sumResponse / responseTimes.length),
     withinSlaCount,
     withinSlaPercent: totalTickets === 0 ? 0 : round1((withinSlaCount / totalTickets) * 100),
+    resolvedTickets: resolutionTimes.length,
+    avgResolutionMinutes: resolutionTimes.length === 0 ? 0 : round1(sumResolution / resolutionTimes.length),
+    medianResolutionMinutes: round1(median(resolutionTimes)),
+    unresolvedTicketIds,
     breachedTicketIds,
     byPriority,
   };
