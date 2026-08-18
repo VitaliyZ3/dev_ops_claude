@@ -117,9 +117,42 @@ describe('computeMetrics', () => {
       avgFirstResponseMinutes: 0,
       withinSlaCount: 0,
       withinSlaPercent: 0,
+      resolvedTickets: 0,
+      avgResolutionMinutes: 0,
+      medianResolutionMinutes: 0,
+      unresolvedTicketIds: [],
       breachedTicketIds: [],
       byPriority: {},
     });
+  });
+
+  it('рахує час до закриття тільки по закритих тікетах', () => {
+    const metrics = computeMetrics(
+      [
+        ticket({ id: 'A', resolvedAt: '2026-08-17T11:00:00Z' }), // 60 хв
+        ticket({ id: 'B', resolvedAt: '2026-08-17T13:00:00Z' }), // 180 хв
+        ticket({ id: 'OPEN', resolvedAt: null }),
+      ],
+      60
+    );
+
+    assert.equal(metrics.resolvedTickets, 2);
+    assert.equal(metrics.avgResolutionMinutes, 120, 'відкритий тікет не бере участі в середньому');
+    assert.deepEqual(metrics.unresolvedTicketIds, ['OPEN']);
+  });
+
+  it('дає медіану, стійку до одного довгого тікета', () => {
+    const metrics = computeMetrics(
+      [
+        ticket({ id: 'A', resolvedAt: '2026-08-17T10:30:00Z' }), // 30 хв
+        ticket({ id: 'B', resolvedAt: '2026-08-17T11:00:00Z' }), // 60 хв
+        ticket({ id: 'LONG', resolvedAt: '2026-08-18T10:00:00Z' }), // 1440 хв
+      ],
+      60
+    );
+
+    assert.equal(metrics.medianResolutionMinutes, 60);
+    assert.equal(metrics.avgResolutionMinutes, 510, 'середнє свідомо зміщене викидом — саме тому потрібна медіана');
   });
 
   it('відхиляє некоректний slaTargetMinutes', () => {
@@ -138,5 +171,10 @@ describe('computeMetrics', () => {
     assert.deepEqual(metrics.breachedTicketIds, ['PD-1002', 'PD-1004', 'PD-1007']);
     assert.equal(metrics.withinSlaCount, 5);
     assert.equal(metrics.withinSlaPercent, 62.5);
+    // Закриті: 6 із 8 (PD-1004 і PD-1007 ще відкриті).
+    assert.equal(metrics.resolvedTickets, 6);
+    assert.deepEqual(metrics.unresolvedTicketIds, ['PD-1004', 'PD-1007']);
+    assert.equal(metrics.avgResolutionMinutes, 198.3);
+    assert.equal(metrics.medianResolutionMinutes, 195);
   });
 });
