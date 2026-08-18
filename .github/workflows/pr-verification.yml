@@ -177,6 +177,7 @@ jobs:
             --no-session-persistence \
             --output-format json \
             --json-schema "$DIAGNOSIS_SCHEMA" \
+            --model sonnet \
             > diagnosis.json
 
           echo "--- diagnosis.json ---"
