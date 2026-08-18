@@ -157,10 +157,10 @@ npm:  10.9.8
 # pass 9
 # fail 0
 > node scripts/build.mjs
-built dist/pulsedesk-reporting.tgz (5490 bytes)
+built dist/pulsedesk-reporting.tgz (9526 bytes)
 
 === npm run smoke ===
-smoke: testing artifact dist/pulsedesk-reporting.tgz (5490 bytes)
+smoke: testing artifact dist/pulsedesk-reporting.tgz (9526 bytes)
 smoke: OK — 8 tickets, 62.5% within SLA, tz=UTC
 
 === done ===
@@ -171,7 +171,7 @@ all checks passed
 
 ```
 === npm run smoke ===
-smoke: testing artifact dist/pulsedesk-reporting.tgz (5490 bytes)
+smoke: testing artifact dist/pulsedesk-reporting.tgz (9526 bytes)
 
 [pulsedesk-reporting] Missing required environment variable REPORT_TIMEZONE.
   Why: звіт форматує часові мітки у явній таймзоні, дефолт заборонений — ...
