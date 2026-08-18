@@ -1,0 +1,192 @@
+# ---------------------------------------------------------------------------
+# PR verification — два job з лекції:
+#
+#   verify   — виконує рівно те саме, що розробник запускає локально.
+#              БЕЗ доступу до жодних secrets (перевір: у цьому job немає
+#              жодного `${{ secrets.* }}` — це навмисна, перевірювана вимога).
+#
+#   diagnose — запускається ТІЛЬКИ якщо verify впав. Читає лог, не читає код:
+#              у ньому немає кроку actions/checkout і `permissions: {}`.
+#
+# ПРО ПІНИНГ ВЕРСІЙ: тут стоять теги (@v4) — це ПЛЕЙСХОЛДЕР для навчального
+# репозиторію. У проді тег треба замінити на повний commit SHA, бо тег
+# рухомий: `uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8`
+# з коментарем `# v4.3.0`. Інакше сторонній код може змінитись під вами.
+# ---------------------------------------------------------------------------
+name: PR verification
+
+on:
+  pull_request:
+
+# Дефолт для всього workflow: тільки читання. Кожен job звужує далі.
+permissions:
+  contents: read
+
+# Новий пуш у ту саму гілку скасовує попередній run — не палимо runner-хвилини
+# на перевірку коду, який уже застарів.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    env:
+      CI: "true"
+      # -------------------------------------------------------------------
+      # ⚠️ ТУТ СВІДОМО НЕМАЄ REPORT_TIMEZONE.
+      #
+      # Це відтворює сценарій з лекції «локально зелено, CI червоне»:
+      #   • локально .env містить REPORT_TIMEZONE → smoke проходить;
+      #   • у CI файлу .env немає, а в env: job змінної не додали → застосунок
+      #     падає на старті, і падає саме крок smoke (lint/typecheck/test/build
+      #     env взагалі не читають, тому вони лишаються зеленими).
+      #
+      # ФІКС — розкоментуй рядок нижче і подивись, як runner стає зеленим:
+      # REPORT_TIMEZONE: UTC
+      # -------------------------------------------------------------------
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4 # плейсхолдер: у проді пінити по SHA
+
+      - name: Setup Node
+        uses: actions/setup-node@v4 # плейсхолдер: у проді пінити по SHA
+        with:
+          # Версія береться з .nvmrc — один файл-джерело правди для локальної
+          # машини і для runner'а. Розходження версій просто неможливе.
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        # `npm ci`, а не `npm install`: точне відтворення package-lock.json.
+        run: npm ci
+
+      - name: Run verify
+        shell: bash # дає `-o pipefail`, інакше exit code губиться у пайпі з tee
+        run: |
+          mkdir -p artifacts
+          scripts/ci/verify.sh 2>&1 | tee artifacts/verify.log
+
+      - name: Upload verify log
+        # Тільки на фейлі: зелені run не засмічують сховище артефактів.
+        # Саме цей артефакт потім читає job `diagnose`.
+        if: failure()
+        uses: actions/upload-artifact@v4 # плейсхолдер: у проді пінити по SHA
+        with:
+          name: verify-log
+          path: artifacts/verify.log
+          retention-days: 7
+          if-no-files-found: error
+
+  diagnose:
+    name: diagnose (on failure only)
+    needs: verify
+    # `always()` потрібен, щоб job узагалі розглядався після падіння verify;
+    # решта умов — запобіжники:
+    #   • тільки якщо verify справді FAILED (не cancelled, не skipped);
+    #   • тільки для PR з цього ж репозиторію — форк не отримає доступу
+    #     до secrets і не витратить наш бюджет на модель;
+    #   • не для dependabot — його PR шумні й не потребують діагнозу.
+    if: >-
+      always() &&
+      needs.verify.result == 'failure' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Порожні permissions: GITHUB_TOKEN у цьому job не має жодного скоупу.
+    # Job не читає код, не пише коментарі, не чіпає статуси — тільки аналізує
+    # текст логу. Мінімальні права для чогось, що виконує вивід LLM.
+    permissions: {}
+
+    steps:
+      # -------------------------------------------------------------------
+      # ЗВЕРНИ УВАГУ: тут НЕМАЄ actions/checkout — і це головна властивість
+      # цього job. Модель бачить рівно один вхід: verify.log. Вона не має
+      # доступу ні до сорсів, ні до .env, ні до історії репозиторію.
+      # -------------------------------------------------------------------
+
+      - name: Setup Node
+        uses: actions/setup-node@v4 # плейсхолдер: у проді пінити по SHA
+        with:
+          # Версія прибита цифрою, бо .nvmrc недоступний — репозиторій не
+          # викачувався. Це прямий наслідок відсутності checkout.
+          node-version: "22"
+
+      - name: Download verify log
+        uses: actions/download-artifact@v4 # плейсхолдер: у проді пінити по SHA
+        with:
+          name: verify-log
+          path: artifacts
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Diagnose failure
+        env:
+          # Єдиний secret у всьому workflow — і він живе тільки тут.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Схема відповіді з лекції: три поля, нічого зайвого. Модель має
+          # повернути структуру, придатну до машинної обробки, а не есе.
+          DIAGNOSIS_SCHEMA: |
+            {
+              "type": "object",
+              "properties": {
+                "failure_type": {
+                  "type": "string",
+                  "enum": ["config", "dependency", "test", "build", "infra", "unknown"],
+                  "description": "Категорія причини падіння"
+                },
+                "evidence": {
+                  "type": "string",
+                  "description": "Дослівна цитата з логу, що підтверджує висновок"
+                },
+                "next_check": {
+                  "type": "string",
+                  "description": "Одна конкретна наступна дія для людини"
+                }
+              },
+              "required": ["failure_type", "evidence", "next_check"],
+              "additionalProperties": false
+            }
+        run: |
+          set -euo pipefail
+
+          # Хвіст логу: більше моделі не потрібно, а токени коштують грошей.
+          LOG_TAIL="$(tail -c 8000 artifacts/verify.log)"
+
+          # --tools ""                  жодних інструментів: модель тільки читає
+          #                             текст промпту, не виконує код і не ходить
+          #                             у мережу
+          # --max-turns 3               жорстка стеля на кількість кроків
+          # --no-session-persistence    нічого не лишається на диску runner'а
+          # --output-format json        машиночитний вивід
+          # --json-schema               відповідь валідується по схемі вище
+          claude --bare -p "Ти аналізуєш лог CI, що впав. Не вигадуй причин, яких не видно в логу; якщо доказів бракує — став failure_type=unknown. Лог:
+
+          ${LOG_TAIL}" \
+            --tools "" \
+            --max-turns 3 \
+            --no-session-persistence \
+            --output-format json \
+            --json-schema "$DIAGNOSIS_SCHEMA" \
+            > diagnosis.json
+
+          echo "--- diagnosis.json ---"
+          cat diagnosis.json
+
+      - name: Upload diagnosis
+        if: always()
+        uses: actions/upload-artifact@v4 # плейсхолдер: у проді пінити по SHA
+        with:
+          name: diagnosis
+          path: diagnosis.json
+          retention-days: 7
+          if-no-files-found: warn

@@ -1,0 +1,21 @@
+{
+  // Джерела — чистий JS. TypeScript тут працює лише як перевірка типів по
+  // JSDoc-анотаціях: жодного .ts-коду і жодного emit. Так крок `typecheck`
+  // у verify справді щось ловить (опечатки в полях, невірні аргументи),
+  // але проєкт лишається одномовним і легко читабельним.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    // @types/node — щоб tsc розумів node:fs, process, import.meta.dirname.
+    // Без цього крок typecheck тоне у хибних "Cannot find module node:fs".
+    "types": ["node"]
+  },
+  "include": ["src/**/*.js", "config/**/*.js", "test/**/*.js", "scripts/**/*.mjs", "eslint.config.js"],
+  "exclude": ["node_modules", "dist"]
+}
