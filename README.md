@@ -73,19 +73,19 @@ node src/index.js --out dist/report.json   # у файл
 
 ## Як навмисно зламати CI (сценарій №2)
 
-Головний трюк лекції вже вбудований: **у workflow немає `REPORT_TIMEZONE`**.
+Головний трюк лекції — **розбіжність середовищ рівно в одній змінній**. Зараз фікс уже застосований (`REPORT_TIMEZONE: UTC` у job `verify`), тож CI зелений. Щоб показати падіння, трюк треба увімкнути назад.
 
-1. Відкрий PR у цьому репозиторії — job `verify` впаде.
-2. Впаде саме крок `npm run smoke`, а `lint`, `typecheck`, `test`, `build` будуть зелені. Це не випадковість: `computeMetrics` — чиста функція, вона не читає env, тому тести проходять і без змінної. Env потрібна тільки коли застосунок реально стартує.
-3. Фікс — розкоментувати один рядок у `.github/workflows/pr-verification.yml`:
+1. Закоментуй один рядок у `.github/workflows/pr-verification.yml`:
 
 ```yaml
     env:
       CI: "true"
-      REPORT_TIMEZONE: UTC   # ← розкоментуй
+    # REPORT_TIMEZONE: UTC   # ← закоментуй, щоб отримати червоний run
 ```
 
-4. Пушни — runner зеленіє.
+2. Відкрий PR — job `verify` впаде.
+3. Впаде саме крок `npm run smoke`, а `lint`, `typecheck`, `test`, `build` будуть зелені. Це не випадковість: `computeMetrics` — чиста функція, вона не читає env, тому тести проходять і без змінної. Env потрібна тільки коли застосунок реально стартує.
+4. Розкоментуй назад, пушни — runner зеленіє.
 
 Це і є суть демонстрації: **локальний green нічого не гарантує, якщо середовища розходяться**. Різниця була рівно в одному файлі, якого немає в репозиторії.
 
@@ -196,12 +196,12 @@ smoke: testing artifact dist/pulsedesk-reporting.tgz (9526 bytes)
 
 ## Відомі застереження
 
-1. **`download-artifact@v4` у job з `permissions: {}`.** Завантаження артефакту з того самого run іде через runtime-токен Actions, а не через `GITHUB_TOKEN`, тож порожні permissions мають бути ок. Якщо GitHub це змінить і крок почне падати з 403 — додай у job `diagnose`:
+1. **`download-artifact@v4` у job з `permissions: {}`** — перевірено на реальному run, крок проходить. Завантаження артефакту з того самого run іде через runtime-токен Actions, а не через `GITHUB_TOKEN`, тому порожні permissions не заважають. Якщо GitHub це змінить і крок почне падати з 403 — додай у job `diagnose`:
    ```yaml
    permissions:
      actions: read
    ```
-2. **`diagnose` не запуститься без secret `ANTHROPIC_API_KEY`** у налаштуваннях репозиторію (Settings → Secrets and variables → Actions). Це нормально: цей job і задуманий як єдине місце у всьому workflow, де секрет узагалі присутній.
+2. **`diagnose` не запуститься без secret `ANTHROPIC_API_KEY`** у налаштуваннях репозиторію (Settings → Secrets and variables → Actions). Без нього job доходить до кроку `Diagnose failure` і падає з exit 1 при порожньому `ANTHROPIC_API_KEY` — перевірено. Це нормально: цей job і задуманий як єдине місце у всьому workflow, де секрет узагалі присутній.
 3. **Версії actions запінені тегами (`@v4`), не SHA.** Для навчального репо цього досить; у проді теги треба замінити на повні commit SHA — тег рухомий, і сторонній код може змінитись під вами.
 4. `node --test test/` (з директорією) на цій збірці Node 22 не резолвиться — тому в `package.json` використано явний glob `node --test "test/**/*.test.js"`.
 
